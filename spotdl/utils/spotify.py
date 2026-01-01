@@ -10,11 +10,13 @@ spotify.Spotify.init(client_id, client_secret)
 
 import json
 import logging
+import time
 from typing import Dict, Optional
 
 import requests
 from spotipy import Spotify
 from spotipy.cache_handler import CacheFileHandler, MemoryCacheHandler
+from spotipy.exceptions import SpotifyException
 from spotipy.oauth2 import SpotifyClientCredentials, SpotifyOAuth
 
 from spotdl.utils.config import get_cache_path, get_spotify_cache_path
@@ -193,10 +195,16 @@ class SpotifyClient(Spotify, metaclass=Singleton):
         while response is None:
             try:
                 response = self._internal_call("GET", url, payload, kwargs)
-            except (requests.exceptions.Timeout, requests.ConnectionError) as exc:
+            except (
+                requests.exceptions.Timeout,
+                requests.ConnectionError,
+                SpotifyException,
+            ) as exc:
                 retries -= 1
                 if retries <= 0:
                     raise exc
+                # Exponential backoff after retry (1s -> 2s -> 4s -> ...)
+                time.sleep(2 ** (self.max_retries - retries))
 
         if use_cache and cache_key is not None:
             self.cache[cache_key] = response
